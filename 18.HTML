@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RIFTOR — Asisten AI Pintar</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Space Grotesk -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <!-- Marked.js untuk merender format Markdown dari jawaban AI -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Font Awesome untuk Ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Space Grotesk', 'sans-serif'],
+                    },
+                    colors: {
+                        pitch: '#050505',
+                        cyanGlow: '#00d4ff',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Latar belakang hitam pekat & scrollbar kustom */
+        body {
+            background-color: #050505;
+            color: #f3f4f6;
+            overflow-x: hidden;
+        }
+
+        /* Efek garis tepi biru muda bercahaya (Neon Cyan Border Glow) */
+        .riftor-frame {
+            border: 1.5px solid #00d4ff;
+            box-shadow: 
+                0 0 18px rgba(0, 212, 255, 0.35),
+                0 0 45px rgba(0, 212, 255, 0.12),
+                inset 0 0 15px rgba(0, 212, 255, 0.1);
+            background: linear-gradient(180deg, rgba(10, 14, 18, 0.96) 0%, rgba(5, 5, 5, 0.99) 100%);
+        }
+
+        /* Kustomisasi Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #080808;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 212, 255, 0.3);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 212, 255, 0.6);
+        }
+
+        /* Animasi denyut mikrofon saat mendengarkan */
+        @keyframes micPulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(0, 212, 255, 0.75);
+                transform: scale(1);
+            }
+            70% {
+                box-shadow: 0 0 0 14px rgba(0, 212, 255, 0);
+                transform: scale(1.06);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(0, 212, 255, 0);
+                transform: scale(1);
+            }
+        }
+        .mic-listening {
+            animation: micPulse 1.4s infinite;
+            background-color: #00d4ff !important;
+            color: #050505 !important;
+        }
+
+        /* Animasi gelombang suara saat AI berbicara */
+        @keyframes waveBar {
+            0%, 100% { height: 4px; }
+            50% { height: 16px; }
+        }
+        .speaking-wave span {
+            display: inline-block;
+            width: 3px;
+            height: 4px;
+            background-color: #00d4ff;
+            border-radius: 999px;
+            animation: waveBar 0.8s ease-in-out infinite;
+        }
+        .speaking-wave span:nth-child(2) { animation-delay: 0.15s; }
+        .speaking-wave span:nth-child(3) { animation-delay: 0.3s; }
+        .speaking-wave span:nth-child(4) { animation-delay: 0.45s; }
+
+        /* Styling konten Markdown di dalam balon chat AI */
+        .prose-riftor p { margin-bottom: 0.65rem; line-height: 1.65; }
+        .prose-riftor p:last-child { margin-bottom: 0; }
+        .prose-riftor ul, .prose-riftor ol { margin-left: 1.25rem; margin-bottom: 0.65rem; }
+        .prose-riftor ul { list-style-type: disc; }
+        .prose-riftor ol { list-style-type: decimal; }
+        .prose-riftor li { margin-bottom: 0.25rem; }
+        .prose-riftor strong { color: #00d4ff; font-weight: 600; }
+        .prose-riftor code {
+            background-color: rgba(0, 212, 255, 0.12);
+            color: #67e8f9;
+            padding: 0.15rem 0.35rem;
+            border-radius: 0.375rem;
+            font-size: 0.875em;
+        }
+        .prose-riftor pre {
+            background-color: #0a0f14;
+            border: 1px solid rgba(0, 212, 255, 0.25);
+            padding: 0.75rem;
+            border-radius: 0.75rem;
+            overflow-x: auto;
+            margin: 0.65rem 0;
+        }
+        .prose-riftor pre code {
+            background-color: transparent;
+            padding: 0;
+            color: #e2e8f0;
+        }
+        .prose-riftor a {
+            color: #00d4ff;
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-2 sm:p-4 md:p-6 selection:bg-[#00d4ff] selection:text-black">
+
+    <!-- Notifikasi Toast (Pengganti alert()) -->
+    <div id="toastBox" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300">
+        <div class="bg-[#0a1218] border border-[#00d4ff] text-cyan-100 px-4 py-2.5 rounded-full shadow-[0_0_20px_rgba(0,212,255,0.4)] flex items-center gap-2.5 text-sm font-medium">
+            <i class="fa-solid fa-circle-info text-[#00d4ff]"></i>
+            <span id="toastMessage">Pesan notifikasi</span>
+        </div>
+    </div>
+
+    <!-- Kontainer Kotak Chat Utama RIFTOR dengan Garis Biru Muda -->
+    <main class="riftor-frame w-full max-w-4xl h-[94vh] sm:h-[90vh] rounded-3xl flex flex-col overflow-hidden relative">
+        
+        <!-- Header RIFTOR -->
+        <header class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#00d4ff]/30 bg-black/60 backdrop-blur-md flex items-center justify-between gap-2 z-10">
+            <div class="flex items-center gap-3">
+                <!-- Logo / Avatar RIFTOR -->
+                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#00d4ff]/10 border border-[#00d4ff] flex items-center justify-center shadow-[0_0_12px_rgba(0,212,255,0.4)] relative">
+                    <i class="fa-solid fa-atom text-[#00d4ff] text-lg sm:text-xl"></i>
+                    <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 border-2 border-black rounded-full" title="Online & Terhubung ke Pengetahuan Global"></span>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="font-display font-bold text-lg sm:text-xl tracking-wider text-white">RIFTOR</h1>
+                        <span class="text-[10px] sm:text-xs font-semibold uppercase tracking-widest px-2 py-0.5 rounded-full bg-[#00d4ff]/15 text-[#00d4ff] border border-[#00d4ff]/40">
+                            OMNI AI
+                        </span>
+                    </div>
+                    <p id="statusSubtitle" class="text-xs text-gray-400 flex items-center gap-1.5">
+                        <span>Tahu segalanya • Siap membantu</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Kontrol Header: Indikator Bicara, Toggle Suara Otomatis & Reset Chat -->
+            <div class="flex items-center gap-2">
+                <!-- Indikator Animasi Saat RIFTOR Berbicara -->
+                <div id="speakingIndicator" class="hidden items-center gap-2 px-3 py-1.5 rounded-full bg-[#00d4ff]/10 border border-[#00d4ff]/40 text-xs text-[#00d4ff]">
+                    <div class="speaking-wave flex items-center gap-0.5 h-4">
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                    <span class="hidden sm:inline font-medium">Berbicara...</span>
+                    <button onclick="stopSpeaking()" title="Hentikan Suara" class="ml-1 hover:text-white transition">
+                        <i class="fa-solid fa-stop"></i>
+                    </button>
+                </div>
+
+                <!-- Tombol Toggle Suara TTS (Mute / Unmute Otomatis) -->
+                <button id="ttsToggleBtn" onclick="toggleAutoTTS()" 
+                    class="p-2.5 sm:px-3.5 sm:py-2 rounded-xl border border-[#00d4ff]/40 bg-[#00d4ff]/10 hover:bg-[#00d4ff]/20 text-[#00d4ff] transition flex items-center gap-2 text-xs sm:text-sm font-medium"
+                    title="Aktifkan/Matikan Suara Otomatis RIFTOR">
+                    <i id="ttsToggleIcon" class="fa-solid fa-volume-high"></i>
+                    <span id="ttsToggleLabel" class="hidden md:inline">Suara Aktif</span>
+                </button>
+
+                <!-- Tombol Bersihkan Percakapan -->
+                <button onclick="resetConversation()" 
+                    class="p-2.5 rounded-xl border border-gray-800 bg-white/5 hover:border-[#00d4ff]/50 hover:text-[#00d4ff] text-gray-400 transition"
+                    title="Mulai Percakapan Baru">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Area Riwayat Chat -->
+        <section id="chatContainer" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 scroll-smooth">
+            <!-- Pesan Sambutan Awal RIFTOR -->
+            <div class="flex items-start gap-3 sm:gap-4 max-w-3xl">
+                <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#00d4ff]/15 border border-[#00d4ff]/60 flex-shrink-0 flex items-center justify-center mt-0.5">
+                    <i class="fa-solid fa-bolt text-[#00d4ff] text-sm"></i>
+                </div>
+                <div class="flex-1 space-y-2">
+                    <div class="bg-[#0c1218] border border-[#00d4ff]/35 rounded-2xl rounded-tl-sm px-4 py-3.5 text-sm sm:text-base text-gray-100 shadow-lg">
+                        <p class="font-semibold text-[#00d4ff] mb-1">Halo! Saya RIFTOR.</p>
+                        <p class="leading-relaxed text-gray-200">
+                            Saya adalah asisten kecerdasan buatan yang dirancang untuk menjawab apa saja—mulai dari sains, teknologi, sejarah, pemrograman, hingga berita terkini secara real-time. Anda bisa mengetik pertanyaan atau menekan tombol <strong class="text-[#00d4ff]">mikrofon</strong> untuk berbicara langsung dengan saya.
+                        </p>
+                    </div>
+                    <!-- Tombol Putar Ulang Suara pada Pesan Sambutan -->
+                    <div class="flex items-center gap-3 pl-1">
+                        <button onclick="speakText('Halo! Saya RIFTOR. Saya adalah asisten kecerdasan buatan yang siap menjawab apa saja. Silakan ketik atau tekan tombol mikrofon untuk berbicara dengan saya.')" 
+                            class="text-xs text-gray-400 hover:text-[#00d4ff] flex items-center gap-1.5 transition py-1">
+                            <i class="fa-solid fa-volume-low"></i>
+                            <span>Dengarkan sapaan</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chip Saran Pertanyaan Cepat -->
+            <div id="quickPrompts" class="flex flex-wrap gap-2 pl-11 sm:pl-13 pt-1">
+                <button onclick="sendQuickPrompt('Apa berita teknologi dan AI paling menarik hari ini?')" 
+                    class="text-xs sm:text-sm px-3.5 py-2 rounded-full bg-white/[0.03] hover:bg-[#00d4ff]/15 border border-[#00d4ff]/30 hover:border-[#00d4ff] text-cyan-100 transition text-left">
+                    ✨ Berita teknologi terkini
+                </button>
+                <button onclick="sendQuickPrompt('Jelaskan teori relativitas Einstein dengan bahasa yang mudah dipahami.')" 
+                    class="text-xs sm:text-sm px-3.5 py-2 rounded-full bg-white/[0.03] hover:bg-[#00d4ff]/15 border border-[#00d4ff]/30 hover:border-[#00d4ff] text-cyan-100 transition text-left">
+                    🌌 Teori relativitas Einstein
+                </button>
+                <button onclick="sendQuickPrompt('Berikan 5 ide bisnis digital kreatif di era AI saat ini.')" 
+                    class="text-xs sm:text-sm px-3.5 py-2 rounded-full bg-white/[0.03] hover:bg-[#00d4ff]/15 border border-[#00d4ff]/30 hover:border-[#00d4ff] text-cyan-100 transition text-left">
+                    💡 Ide bisnis era AI
+                </button>
+            </div>
+        </section>
+
+        <!-- Area Input Bawah -->
+        <footer class="p-3 sm:p-4 border-t border-[#00d4ff]/30 bg-black/80 backdrop-blur-md">
+            <!-- Status Transkripsi Suara Langsung -->
+            <div id="voiceStatusBanner" class="hidden mb-2.5 px-3.5 py-2 rounded-xl bg-[#00d4ff]/10 border border-[#00d4ff]/40 text-xs sm:text-sm text-[#00d4ff] flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#00d4ff] animate-ping"></span>
+                    <span id="voiceInterimText">Mendengarkan suara Anda... Silakan bicara dalam Bahasa Indonesia.</span>
+                </div>
+                <button onclick="stopListening()" class="text-xs underline hover:text-white ml-2">Batal</button>
+            </div>
+
+            <form id="chatForm" onsubmit="handleFormSubmit(event)" class="flex items-end gap-2 sm:gap-3">
+                <!-- Tombol Mikrofon (Speech-to-Text) -->
+                <button type="button" id="micBtn" onclick="toggleVoiceInput()" 
+                    class="w-12 h-12 rounded-2xl border border-[#00d4ff]/60 bg-[#00d4ff]/10 hover:bg-[#00d4ff]/25 text-[#00d4ff] flex-shrink-0 flex items-center justify-center transition shadow-[0_0_12px_rgba(0,212,255,0.2)]"
+                    title="Bicara dengan RIFTOR (Input Suara)">
+                    <i id="micIcon" class="fa-solid fa-microphone text-lg"></i>
+                </button>
+
+                <!-- Kotak Input Teks -->
+                <div class="flex-1 relative">
+                    <textarea id="userInput" rows="1" placeholder="Tanyakan apa saja pada RIFTOR..." 
+                        class="w-full bg-[#0b1015] text-white placeholder-gray-500 border border-[#00d4ff]/40 focus:border-[#00d4ff] focus:ring-2 focus:ring-[#00d4ff]/25 rounded-2xl px-4 py-3 text-sm sm:text-base resize-none outline-none transition max-h-36 leading-normal"
+                        onkeydown="handleInputKeydown(event)"
+                        oninput="autoResizeTextarea(this)"></textarea>
+                </div>
+
+                <!-- Tombol Kirim -->
+                <button type="submit" id="sendBtn" 
+                    class="w-12 h-12 rounded-2xl bg-[#00d4ff] hover:bg-[#33ddff] active:scale-95 text-black font-bold flex-shrink-0 flex items-center justify-center transition shadow-[0_0_15px_rgba(0,212,255,0.5)] disabled:opacity-40 disabled:cursor-not-allowed"
+                    title="Kirim Pesan">
+                    <i class="fa-solid fa-paper-plane text-base"></i>
+                </button>
+            </form>
+        </footer>
+    </main>
+
+    <script>
+        // ==========================================
+        // KONFIGURASI GEMINI API & STATE RIFTOR
+        // ==========================================
+        const apiKey = ""; // Disediakan secara otomatis oleh lingkungan runtime
+        const GEMINI_MODEL = "gemini-3-flash-preview";
+        const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+
+        const SYSTEM_INSTRUCTION = `Kamu adalah RIFTOR, asisten kecerdasan buatan (AI) super pintar yang serba tahu dan berpengetahuan luas tentang segala hal di dunia—mulai dari sains, teknologi, pemrograman, sejarah, budaya, matematika, filosofi, hingga berita & fakta terkini.
+Aturan kepribadian dan jawaban:
+1. Selalu jawab dalam Bahasa Indonesia yang cerdas, lugas, ramah, terstruktur, dan mudah dipahami.
+2. Gunakan informasi terbaru dan akurat. Jika pengguna bertanya hal kompleks, jelaskan dengan jelas dan berikan poin-poin penting.
+3. Identitasmu adalah RIFTOR. Jangan pernah menyebut dirimu sebagai model bahasa lain kecuali ditanya secara teknis tentang arsitekturmu, tetap pertahankan persona RIFTOR yang futuristik dan sangat membantu.`;
+
+        let conversationHistory = [];
+        let isGenerating = false;
+        let autoTTSEnabled = true;
+
+        // ==========================================
+        // INISIALISASI DOM ELEMENTS
+        // ==========================================
+        const chatContainer = document.getElementById('chatContainer');
+        const userInput = document.getElementById('userInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const micBtn = document.getElementById('micBtn');
+        const micIcon = document.getElementById('micIcon');
+        const voiceStatusBanner = document.getElementById('voiceStatusBanner');
+        const voiceInterimText = document.getElementById('voiceInterimText');
+        const speakingIndicator = document.getElementById('speakingIndicator');
+        const ttsToggleBtn = document.getElementById('ttsToggleBtn');
+        const ttsToggleIcon = document.getElementById('ttsToggleIcon');
+        const ttsToggleLabel = document.getElementById('ttsToggleLabel');
+        const quickPrompts = document.getElementById('quickPrompts');
+
+        // ==========================================
+        // FUNGSI NOTIFIKASI TOAST (PENGGANTI ALERT)
+        // ==========================================
+        let toastTimeout;
+        function showToast(message) {
+            const toastBox = document.getElementById('toastBox');
+            const toastMessage = document.getElementById('toastMessage');
+            toastMessage.textContent = message;
+            toastBox.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastBox.classList.add('hidden');
+            }, 3500);
+        }
+
+        // ==========================================
+        // TEXT-TO-SPEECH (OUTPUT SUARA RIFTOR)
+        // ==========================================
+        let preferredIndonesianVoice = null;
+
+        function loadVoices() {
+            if (!('speechSynthesis' in window)) return;
+            const voices = window.speechSynthesis.getVoices();
+            // Prioritaskan suara Bahasa Indonesia ('id-ID' atau 'id')
+            preferredIndonesianVoice =
+                voices.find(v => v.lang === 'id-ID' && (v.name.includes('Google') || v.name.includes('Gadis') || v.name.includes('Ardi'))) ||
+                voices.find(v => v.lang.toLowerCase().includes('id')) ||
+                null;
+        }
+
+        if ('speechSynthesis' in window) {
+            loadVoices();
+            window.speechSynthesis.onvoiceschanged = loadVoices;
+        }
+
+        // Membersihkan simbol markdown agar dibacakan dengan natural oleh TTS
+        function cleanTextForSpeech(rawText) {
+            return rawText
+                .replace(/```[\s\S]*?```/g, ' [blok kode ditampilkan di layar] ')
+                .replace(/`([^`]+)`/g, '$1')
+                .replace(/[*#_~>\[\]()]/g, ' ')
+                .replace(/https?:\/\/\S+/g, 'tautan')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function speakText(text, forceSpeak = true) {
+            if (!('speechSynthesis' in window)) {
+                if (forceSpeak) showToast('Browser Anda tidak mendukung fitur suara (TTS).');
+                return;
+            }
+            if (!forceSpeak && !autoTTSEnabled) return;
+
+            // Hentikan ucapan yang sedang berlangsung sebelum memulai yang baru
+            window.speechSynthesis.cancel();
+
+            const cleanSpeech = cleanTextForSpeech(text);
+            if (!cleanSpeech) return;
+
+            const utterance = new SpeechSynthesisUtterance(cleanSpeech);
+            utterance.lang = 'id-ID';
+            if (preferredIndonesianVoice) {
+                utterance.voice = preferredIndonesianVoice;
+            }
+            utterance.rate = 1.03;
+            utterance.pitch = 1.0;
+
+            utterance.onstart = () => {
+                speakingIndicator.classList.remove('hidden');
+                speakingIndicator.classList.add('flex');
+            };
+
+            utterance.onend = () => {
+                speakingIndicator.classList.add('hidden');
+                speakingIndicator.classList.remove('flex');
+            };
+
+            utterance.onerror = () => {
+                speakingIndicator.classList.add('hidden');
+                speakingIndicator.classList.remove('flex');
+            };
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function stopSpeaking() {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            speakingIndicator.classList.add('hidden');
+            speakingIndicator.classList.remove('flex');
+        }
+
+        function toggleAutoTTS() {
+            autoTTSEnabled = !autoTTSEnabled;
+            if (autoTTSEnabled) {
+                ttsToggleIcon.className = 'fa-solid fa-volume-high';
+                ttsToggleLabel.textContent = 'Suara Aktif';
+                ttsToggleBtn.classList.replace('text-gray-400', 'text-[#00d4ff]');
+                ttsToggleBtn.classList.replace('border-gray-700', 'border-[#00d4ff]/40');
+                showToast('Suara otomatis RIFTOR diaktifkan');
+            } else {
+                stopSpeaking();
+                ttsToggleIcon.className = 'fa-solid fa-volume-xmark';
+                ttsToggleLabel.textContent = 'Suara Mati';
+                ttsToggleBtn.classList.replace('text-[#00d4ff]', 'text-gray-400');
+                ttsToggleBtn.classList.replace('border-[#00d4ff]/40', 'border-gray-700');
+                showToast('Suara otomatis RIFTOR dibisukan');
+            }
+        }
+
+        // ==========================================
+        // SPEECH-TO-TEXT (INPUT SUARA MIKROFON)
+        // ==========================================
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let isListening = false;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'id-ID';
+            recognition.continuous = false;
+            recognition.interimResults = true;
+
+            recognition.onstart = () => {
+                isListening = true;
+                stopSpeaking(); // Hentikan AI jika sedang bicara saat user mulai merekam
+                micBtn.classList.add('mic-listening');
+                micIcon.className = 'fa-solid fa-waveform-lines text-lg';
+                voiceStatusBanner.classList.remove('hidden');
+                voiceInterimText.textContent = 'Mendengarkan suara Anda... Silakan bicara.';
+            };
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let finalTranscript = '';
+
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        finalTranscript += transcript;
+                    } else {
+                        interimTranscript += transcript;
+                    }
+                }
+
+                if (interimTranscript) {
+                    voiceInterimText.textContent = `"${interimTranscript}"`;
+                    userInput.value = interimTranscript;
+                    autoResizeTextarea(userInput);
+                }
+
+                if (finalTranscript) {
+                    userInput.value = finalTranscript.trim();
+                    autoResizeTextarea(userInput);
+                    stopListening();
+                    // Langsung kirim pesan setelah suara selesai dikenali
+                    sendMessage(finalTranscript.trim());
+                }
+            };
+
+            recognition.onerror = (event) => {
+                stopListening();
+                if (event.error === 'not-allowed') {
+                    showToast('Izin mikrofon ditolak. Aktifkan izin mikrofon di browser Anda.');
+                } else if (event.error !== 'aborted') {
+                    showToast('Tidak dapat menangkap suara. Silakan coba lagi.');
+                }
+            };
+
+            recognition.onend = () => {
+                stopListening();
+            };
+        }
+
+        function toggleVoiceInput() {
+            if (!recognition) {
+                showToast('Browser Anda tidak mendukung pengenalan suara. Gunakan Chrome atau Edge.');
+                return;
+            }
+            if (isListening) {
+                recognition.stop();
+                stopListening();
+            } else {
+                try {
+                    recognition.start();
+                } catch (err) {
+                    stopListening();
+                }
+            }
+        }
+
+        function stopListening() {
+            isListening = false;
+            micBtn.classList.remove('mic-listening');
+            micIcon.className = 'fa-solid fa-microphone text-lg';
+            voiceStatusBanner.classList.add('hidden');
+            if (recognition) {
+                try { recognition.stop(); } catch (e) {}
+            }
+        }
+
+        // ==========================================
+        // RENDER UI CHAT & INTERAKSI PENGGUNA
+        // ==========================================
+        function autoResizeTextarea(el) {
+            el.style.height = 'auto';
+            el.style.height = Math.min(el.scrollHeight, 144) + 'px';
+        }
+
+        function handleInputKeydown(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleFormSubmit(e);
+            }
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const text = userInput.value.trim();
+            if (!text || isGenerating) return;
+            sendMessage(text);
+        }
+
+        function sendQuickPrompt(promptText) {
+            if (isGenerating) return;
+            sendMessage(promptText);
+        }
+
+        function appendUserMessage(text) {
+            if (quickPrompts) quickPrompts.classList.add('hidden');
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'flex items-start justify-end gap-3 sm:gap-4';
+            wrapper.innerHTML = `
+                <div class="max-w-[85%] sm:max-w-2xl bg-[#00d4ff]/15 border border-[#00d4ff]/50 rounded-2xl rounded-tr-sm px-4 py-3 text-sm sm:text-base text-white shadow-[0_0_15px_rgba(0,212,255,0.1)]">
+                    <p class="whitespace-pre-wrap leading-relaxed">${escapeHtml(text)}</p>
+                </div>
+                <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 border border-white/20 flex-shrink-0 flex items-center justify-center mt-0.5 text-gray-300">
+                    <i class="fa-solid fa-user text-xs sm:text-sm"></i>
+                </div>
+            `;
+            chatContainer.appendChild(wrapper);
+            scrollToBottom();
+        }
+
+        function appendTypingIndicator() {
+            const id = 'typing-' + Date.now();
+            const wrapper = document.createElement('div');
+            wrapper.id = id;
+            wrapper.className = 'flex items-start gap-3 sm:gap-4 max-w-3xl';
+            wrapper.innerHTML = `
+                <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#00d4ff]/15 border border-[#00d4ff]/60 flex-shrink-0 flex items-center justify-center mt-0.5">
+                    <i class="fa-solid fa-bolt text-[#00d4ff] text-sm animate-pulse"></i>
+                </div>
+                <div class="bg-[#0c1218] border border-[#00d4ff]/35 rounded-2xl rounded-tl-sm px-4 py-3.5 flex items-center gap-2 text-sm text-[#00d4ff]">
+                    <span class="w-2 h-2 rounded-full bg-[#00d4ff] animate-bounce"></span>
+                    <span class="w-2 h-2 rounded-full bg-[#00d4ff] animate-bounce" style="animation-delay: 0.15s"></span>
+                    <span class="w-2 h-2 rounded-full bg-[#00d4ff] animate-bounce" style="animation-delay: 0.3s"></span>
+                    <span class="text-xs text-gray-400 ml-1">RIFTOR sedang berpikir...</span>
+                </div>
+            `;
+            chatContainer.appendChild(wrapper);
+            scrollToBottom();
+            return id;
+        }
+
+        function appendAIMessage(markdownText, sources = []) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'flex items-start gap-3 sm:gap-4 max-w-3xl';
+
+            // Render Markdown secara aman
+            const renderedHtml = marked.parse(markdownText);
+
+            // Buat badge sumber web jika grounding search digunakan
+            let sourcesHtml = '';
+            if (sources.length > 0) {
+                const uniqueSources = sources.slice(0, 3);
+                sourcesHtml = `
+                    <div class="mt-3 pt-2.5 border-t border-[#00d4ff]/20 flex flex-wrap items-center gap-1.5">
+                        <span class="text-[11px] text-gray-400 mr-1"><i class="fa-solid fa-globe text-[#00d4ff] mr-1"></i>Sumber:</span>
+                        ${uniqueSources.map(s => `
+                            <a href="${s.uri}" target="_blank" rel="noopener noreferrer" 
+                               class="text-[11px] px-2 py-0.5 rounded-md bg-[#00d4ff]/10 hover:bg-[#00d4ff]/20 text-cyan-200 border border-[#00d4ff]/30 truncate max-w-[180px] transition">
+                                ${escapeHtml(s.title)}
+                            </a>
+                        `).join('')}
+                    </div>
+                `;
+            }
+
+            const messageId = 'ai-msg-' + Date.now() + Math.random().toString(36).substring(2, 6);
+            // Simpan teks mentah untuk tombol putar ulang suara & salin
+            window[messageId] = markdownText;
+
+            wrapper.innerHTML = `
+                <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#00d4ff]/15 border border-[#00d4ff]/60 flex-shrink-0 flex items-center justify-center mt-0.5 shadow-[0_0_10px_rgba(0,212,255,0.2)]">
+                    <i class="fa-solid fa-bolt text-[#00d4ff] text-sm"></i>
+                </div>
+                <div class="flex-1 min-w-0 space-y-1.5">
+                    <div class="bg-[#0c1218] border border-[#00d4ff]/35 rounded-2xl rounded-tl-sm px-4 py-3.5 text-sm sm:text-base text-gray-100 shadow-lg">
+                        <div class="prose-riftor break-words">${renderedHtml}</div>
+                        ${sourcesHtml}
+                    </div>
+                    <!-- Tombol Aksi Pesan: Putar Ulang Suara & Salin Teks -->
+                    <div class="flex items-center gap-4 pl-1">
+                        <button onclick="speakText(window['${messageId}'], true)" 
+                            class="text-xs text-gray-400 hover:text-[#00d4ff] flex items-center gap-1.5 transition py-1"
+                            title="Bacakan ulang jawaban ini">
+                            <i class="fa-solid fa-volume-high"></i>
+                            <span>Putar Suara</span>
+                        </button>
+                        <button onclick="copyMessageText(window['${messageId}'])" 
+                            class="text-xs text-gray-400 hover:text-[#00d4ff] flex items-center gap-1.5 transition py-1"
+                            title="Salin jawaban">
+                            <i class="fa-regular fa-copy"></i>
+                            <span>Salin</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+            chatContainer.appendChild(wrapper);
+            scrollToBottom();
+        }
+
+        function copyMessageText(text) {
+            const tempTextarea = document.createElement('textarea');
+            tempTextarea.value = text;
+            document.body.appendChild(tempTextarea);
+            tempTextarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Jawaban RIFTOR berhasil disalin!');
+            } catch (err) {
+                showToast('Gagal menyalin teks.');
+            }
+            document.body.removeChild(tempTextarea);
+        }
+
+        function scrollToBottom() {
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function resetConversation() {
+            stopSpeaking();
+            stopListening();
+            conversationHistory = [];
+            chatContainer.innerHTML = '';
+            appendAIMessage('Memori percakapan telah dibersihkan. Saya **RIFTOR**, siap membantu Anda kembali! Apa yang ingin Anda ketahui sekarang?');
+            showToast('Percakapan baru dimulai');
+        }
+
+        // ==========================================
+        // INTEGRASI GEMINI API (EXPONENTIAL BACKOFF + SEARCH GROUNDING)
+        // ==========================================
+        async function callGeminiWithRetry(payload, maxRetries = 4) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(GEMINI_ENDPOINT, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    return await response.json();
+                } catch (error) {
+                    if (attempt === maxRetries) {
+                        throw error;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        async function sendMessage(text) {
+            isGenerating = true;
+            sendBtn.disabled = true;
+            userInput.value = '';
+            userInput.style.height = 'auto';
+            stopSpeaking();
+
+            appendUserMessage(text);
+            const typingId = appendTypingIndicator();
+
+            // Tambahkan pesan pengguna ke riwayat percakapan
+            conversationHistory.push({
+                role: 'user',
+                parts: [{ text: text }]
+            });
+
+            const payload = {
+                contents: conversationHistory,
+                tools: [{ google_search: {} }], // Mengaktifkan pengetahuan real-time agar RIFTOR tahu segalanya
+                systemInstruction: {
+                    parts: [{ text: SYSTEM_INSTRUCTION }]
+                }
+            };
+
+            try {
+                const result = await callGeminiWithRetry(payload);
+                const typingEl = document.getElementById(typingId);
+                if (typingEl) typingEl.remove();
+
+                const candidate = result?.candidates?.[0];
+                const replyText = candidate?.content?.parts?.[0]?.text;
+
+                if (replyText) {
+                    // Simpan balasan AI ke riwayat percakapan
+                    conversationHistory.push({
+                        role: 'model',
+                        parts: [{ text: replyText }]
+                    });
+
+                    // Ekstrak sumber pencarian Google jika tersedia
+                    let sources = [];
+                    const attributions = candidate?.groundingMetadata?.groundingAttributions;
+                    if (Array.isArray(attributions)) {
+                        sources = attributions
+                            .map(attr => ({
+                                uri: attr.web?.uri,
+                                title: attr.web?.title
+                            }))
+                            .filter(s => s.uri && s.title);
+                    }
+
+                    appendAIMessage(replyText, sources);
+                    // Bacakan jawaban secara otomatis jika suara aktif
+                    speakText(replyText, false);
+                } else {
+                    throw new Error('Respons kosong dari AI');
+                }
+            } catch (err) {
+                const typingEl = document.getElementById(typingId);
+                if (typingEl) typingEl.remove();
+
+                // Hapus pesan terakhir dari riwayat jika gagal agar tidak merusak urutan
+                conversationHistory.pop();
+
+                const errorMsg = 'Maaf, terjadi gangguan koneksi saat menghubungi pusat data RIFTOR. Silakan coba kirim ulang pertanyaan Anda.';
+                appendAIMessage(errorMsg);
+                speakText(errorMsg, false);
+            } finally {
+                isGenerating = false;
+                sendBtn.disabled = false;
+                userInput.focus();
+            }
+        }
+    </script>
+</body>
+</html>
+
